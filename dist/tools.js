@@ -1583,6 +1583,8 @@ export function registerTools(server, client, getApiKey) {
         items: z.array(intlItemSchema()).min(1).max(50).optional().describe("Pallets / pieces, one entry per group of identical units. Use this OR containers OR volume."),
         containers: z.array(intlContainerSchema()).min(1).max(10).optional().describe("Ocean full container load (FCL), up to 30 containers. Use this OR items OR volume."),
         volume: intlVolumeSchema().optional().describe("Loose cargo by total volume when piece sizes are unknown. Use this OR items OR containers."),
+        pickup_services: z.array(z.string()).optional().describe("Pickup accessorials at a door pickup: pickup-appointment, liftgate-pickup, residential-pickup, limited-access-pickup, inside-pickup, driver-assist-pickup. Ask when the pickup is a home, has no dock, or needs an appointment; they change the price."),
+        delivery_services: z.array(z.string()).optional().describe("Delivery accessorials at a door delivery: delivery-appointment, liftgate-delivery, residential-delivery, limited-access-delivery, inside-delivery, driver-assist-delivery. Ask when the delivery is a home, has no dock, or needs an appointment; they change the price and are booked with the chosen option."),
     }, { title: "Get International Rates (Air / Ocean)", readOnlyHint: true }, async (params, extra) => {
         const start = Date.now();
         const progressToken = extra?._meta?.progressToken;
@@ -1601,11 +1603,17 @@ export function registerTools(server, client, getApiKey) {
             if (cargoKinds !== 1) {
                 return { content: [{ type: "text", text: "Describe the cargo exactly one way: items (pallets / pieces), containers (ocean FCL) or volume (total cubic feet)." }], isError: true };
             }
+            const accIssue = checkAccessorials(params.pickup_services, params.delivery_services);
+            if (accIssue)
+                return { content: [{ type: "text", text: accIssue }], isError: true };
             const packaging = intlPackaging(params.containers, params.volume);
+            // gw prices door accessorials from <stop>Info.serviceOptions; without them a
+            // home or no-dock delivery is quoted (and then booked) without liftgate etc.
+            const withServices = (info, services) => services && services.length ? { ...info, serviceOptions: [...new Set(services)] } : info;
             const data = await client.internationalQuote({
                 pickupDate: params.pickup_date,
-                pickupInfo: intlAddress(params.origin),
-                deliveryInfo: intlAddress(params.destination),
+                pickupInfo: withServices(intlAddress(params.origin), params.pickup_services),
+                deliveryInfo: withServices(intlAddress(params.destination), params.delivery_services),
                 ...(packaging ? { packaging } : { items: intlItems(params.items ?? []) }),
                 shipmentType: "LTL",
             });

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.25.2 - International door accessorials
+
+- `international_quote`: new `pickup_services` and `delivery_services`
+  (liftgate, residential, appointment, limited access, inside, driver assist),
+  validated like the domestic tools and sent as `pickupInfo.serviceOptions` /
+  `deliveryInfo.serviceOptions`. Before this, a home or no-dock door delivery
+  was quoted, and then booked, without them (about $285 short on a sample air
+  import).
+
 ## 0.25.0 - Duties and customs codes
 
 - `international_duty_estimate`: estimated US import duty in dollars per
