@@ -58,6 +58,12 @@ const EXPECTED_TOOLS = [
   "multistop_book",
   "multistop_quote",
   "payment_status",
+  "international_book",
+  "international_customs",
+  "international_duty_estimate",
+  "hs_code_search",
+  "international_quote",
+  "international_settings",
   "parcel_book",
   "parcel_quote",
   "price_check",
@@ -215,6 +221,8 @@ async function main() {
     "book inputSchema contains no $ref (clients can't dereference)",
     !JSON.stringify(bookTool?.inputSchema ?? {}).includes("$ref"),
   );
+  const withRefs = (list.result?.tools ?? []).filter((t) => JSON.stringify(t.inputSchema ?? {}).includes("$ref")).map((t) => t.name);
+  expect("no tool inputSchema contains $ref", withRefs.length === 0, withRefs.join(", "));
 
   if (schemaOnly) {
     console.log(failures === 0 ? "\n✅ schema checks passed" : `\n❌ ${failures} check(s) failed`);

@@ -4,7 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 const intake = "shipment_id,origin_zip,destination_zip,pickup_date,pallets,weight_lbs_per_pallet,length_in,width_in,height_in,commodity,mode_preference,pickup_services,delivery_services,baseline_amount_usd,baseline_source,notes\n";
 const results = "shipment_id,quote_id,carrier,served_mode,quote_amount_usd,quote_tier,expires_at,transit,baseline_amount_usd,baseline_source,comparison_status,cost_difference_usd,appointment_owner,missing_details\n";
 const rules = [
-  "Quote and review only. Never call book, batch_book, multistop_book, parcel_book, or automate_lane without a separate explicit user instruction and confirmation of the specific transaction.",
+  "Quote and review only. Never call book, batch_book, multistop_book, parcel_book, international_book, or automate_lane without a separate explicit user instruction and confirmation of the specific transaction.",
   "Preserve shipment IDs, exact dates, ZIP leading zeros, weights, dimensions and accessorials. Ask about missing or ambiguous values; never silently move pickup dates. Surface indicative quotes and assumptions.",
   "For Compare All, call compare_modes for each shipment. batch_quote quotes a requested mode per row, defaulting to LTL; it does NOT compare every mode or all carriers. Use ltl_market_options for LTL carrier comparisons.",
   "Do not infer service quality from price or transit estimates. An appointment accessorial is not proof that an appointment is scheduled or that Warp owns the scheduling call. Mark appointment ownership unconfirmed until operations confirms it.",
@@ -19,13 +19,13 @@ export const workflows = {
   invoice_review: "Compare my freight invoices with their original accepted quotes and delivery records. Match by shipment ID, list unmatched documents, and explain supported charge differences. Separate estimated opportunities, invoiced differences, disputed charges, and actual credits. Flag missing PODs, appointment evidence, and delivery exceptions without inventing causes. Do not pay, dispute, message anyone, or book.",
 };
 
-const money = z.number().finite().min(0).max(1_000_000_000).refine(v => Math.abs(v * 100 - Math.round(v * 100)) < 0.00001, "Use USD amounts with at most two decimal places");
+const money = () => z.number().finite().min(0).max(1_000_000_000).refine(v => Math.abs(v * 100 - Math.round(v * 100)) < 0.00001, "Use USD amounts with at most two decimal places");
 const evidence = z.string().trim().min(1).max(2000);
 const match = z.enum(["matched", "different", "unknown"]);
 export const comparisonRow = z.object({
   shipment_id: evidence,
-  baseline_amount_usd: money,
-  candidate_amount_usd: money,
+  baseline_amount_usd: money(),
+  candidate_amount_usd: money(),
   baseline_source: evidence.describe("Invoice or incumbent quote reference; do not invent"),
   candidate_source: evidence.describe("Warp quote ID, final invoice reference, or other supplied evidence"),
   baseline_kind: z.enum(["historical_invoice", "current_quote"]),
@@ -78,14 +78,14 @@ export function registerWorkflows(server: McpServer) {
     title: "Start a Freight Review",
     description: "Get a ready-to-use shipment intake CSV header, results CSV header, and starter prompt for shipment quoting, weekly freight comparison, or invoice review. Guidance only: does not read files, fetch rates, schedule work, or book. Use this when an operator asks how to start or supplies invoices/a shipment sheet.",
     inputSchema: { workflow: z.enum(["shipment_intake", "weekly_freight_review", "invoice_review"]) },
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    annotations: { title: "Start a Freight Review", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
   }, async ({ workflow }) => ({ content: [{ type: "text", text: JSON.stringify({workflow, starter_prompt: workflows[workflow], intake_csv_header: intake, results_csv_header: results, rules, instructions: "One row per shipment, up to 50. Use YYYY-MM-DD dates and text ZIP codes. The host assistant reads the upload and creates the results file; these headers are not an Excel integration. Baseline fields are optional for quoting, required for a cost comparison. Use existing quote tool schemas for supported accessorial values."}, null, 2) }] }));
 
   server.registerTool("compare_freight_costs", {
     title: "Compare Freight Costs Against Evidence",
     description: "Calculate USD cost differences for up to 50 distinct shipments using supplied invoice/quote amounts and explicit comparability evidence. Excludes mismatched or unknown terms, keeps losses, separates quoted opportunities from invoice differences. Does not fetch rates, verify documents, annualize savings, or book. One candidate per shipment per call.",
     inputSchema: { rows: z.array(comparisonRow).min(1).max(50) },
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    annotations: { title: "Compare Freight Costs Against Evidence", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
   }, async input => {
     try { return { content: [{ type: "text", text: JSON.stringify(compareFreightCosts(input), null, 2) }] }; }
     catch (error) { return { isError: true, content: [{type: "text", text: error instanceof z.ZodError ? error.message : "Could not compare supplied freight costs."}] }; }

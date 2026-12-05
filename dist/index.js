@@ -83,19 +83,11 @@ function loadCustomerEmail() {
 }
 // Export for use in analytics module
 export const LOADED_CUSTOMER_EMAIL = loadCustomerEmail();
-// Debug: log key status to stderr (visible in Claude Desktop logs)
 if (WARP_API_KEY) {
-    console.error(`[warp-mcp] API key loaded (${WARP_API_KEY.length} chars, starts: ${WARP_API_KEY.slice(0, 4)})`);
+    console.error("[warp-mcp] API key loaded");
 }
 else {
-    console.error(`[warp-mcp] NO API KEY FOUND. HOME=${process.env.HOME} USER=${process.env.USER}`);
-    // List what we tried
-    const tried = [
-        process.env.WARP_API_KEY ? `WARP_API_KEY env (${process.env.WARP_API_KEY.length} chars)` : "WARP_API_KEY env (not set)",
-        `HOME=${process.env.HOME}`,
-        `USER=${process.env.USER}`,
-    ];
-    console.error(`[warp-mcp] Tried: ${tried.join(", ")}`);
+    console.error("[warp-mcp] No API key found. Set WARP_API_KEY or run `warp-agent login`.");
 }
 const server = new McpServer({
     name: "warp-agent-mcp",
@@ -110,9 +102,14 @@ const server = new McpServer({
         "",
         "PRESENT, DON'T EDITORIALIZE. Show Warp's quote first, then market options as context; surface the cheapest valid mode plainly and let the user choose. Don't crown a single carrier the winner.",
         "",
-        "BOOKING IS NEVER AUTOMATIC. Only book, batch_book, multistop_book, and parcel_book book a shipment, and only after the user explicitly confirms a specific quote.",
+        "BOOKING IS NEVER AUTOMATIC. Only book, batch_book, multistop_book, parcel_book, and international_book book a shipment, and only after the user explicitly confirms a specific quote.",
         "",
         "PARCEL. Boxes rather than pallets ship FedEx: quote with `parcel_quote`, book the user's chosen option with `parcel_book` (never with `book`).",
+        "",
+        "INTERNATIONAL. Air, ocean and US / Mexico truck freight with at least one end outside the US / Canada: quote with `international_quote`, book the user's chosen option with `international_book` (never with `book`), manage customs data with `international_customs`, check a country's rules with `international_settings`, find customs codes with `hs_code_search`, and estimate US import duties with `international_duty_estimate` (quote + duty = landed cost; always call it an estimate). `track` and `get_documents` cover international shipments too.",
+        "International rules: (1) Cargo is pallets / pieces, ocean containers (20'DV, 40'DV, 40'HC) or total volume. (2) door_to_port and port_to_door prices stop at the port: say so, and get the user's OK to the port charges before booking. (3) Not served: hazardous materials (batteries, aerosols, perfume, paint), sanctioned countries, and pickup and delivery in the same non-US country. (4) Rates expire at valid_until; quote again after that. (5) Bookings cannot be cancelled through the API; cancellations go to Warp support.",
+        "International booking checklist, collected before `international_book`: shipper and consignee company, street, city, state / region, postal code where used, contact name, phone in international format (+country code) and email; a pickup window; the user's confirmation that nothing is hazardous (customs.no_hazmat); and one commodity line per kind of goods with description, value in USD, quantity, weight, country of origin and a code (US exports: 10-digit Schedule B; US imports: 10-digit HTS; between two other countries: HS). Missing customs details do not block the booking; the forwarder follows up and `international_customs` adds them later.",
+        "International customs by lane: US exports need the shipper's EIN (or the one on file) and, when any Schedule B line is over $2,500 or needs a license, either eei_authorization (the forwarder files the EEI) or the user's ITN. US imports use the consignee's importer of record number and customs bond if they have one; ocean imports into the US also need ISF (10+2) parties, which the forwarder files after booking. Brazil, Colombia, Argentina and Nigeria require the importer's registration number (CNPJ / CPF, NIT, CUIT, Form M) before the freight leaves. Set exporter_of_record / importer_of_record only when a third party (the seller or a broker) clears instead of the shipper / consignee. The incoterm is set from the route (exports DAP; imports EXW from a door, FOB from a sea port, FCA from an airport).",
     ].join("\n"),
 });
 // Pass loadApiKey as a getter so every tool call re-reads from disk.
